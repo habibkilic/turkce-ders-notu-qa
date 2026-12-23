@@ -18,6 +18,7 @@ import json
 import mimetypes
 import os
 import re
+import sys
 import threading
 import tkinter as tk
 import urllib.error
@@ -29,17 +30,32 @@ from typing import List, Optional, Tuple
 
 from not_asistani import extract_pages_from_file
 
+
+def _app_dir() -> str:
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def _resource_path(filename: str) -> str:
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        bundled = os.path.join(meipass, filename)
+        if os.path.exists(bundled):
+            return bundled
+    return os.path.join(_app_dir(), filename)
+
+
 APP_TITLE = "Türkçe Ders Notu Soru-Cevap Asistanı — BERTurk QA"
 DEFAULT_GRADIO_URL = os.environ.get(
     "QA_GRADIO_URL", "https://b1c92a3fc8ecb6f98a.gradio.live"
 )
 DEFAULT_LOCAL_MODEL = os.environ.get(
     "QA_MODEL_PATH",
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "egitilmis_turkce_qa_model"),
+    os.path.join(_app_dir(), "egitilmis_turkce_qa_model"),
 )
-SAMPLE_PDF_PATH = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "ornek_ders_notu.pdf"
-)
+SAMPLE_PDF_PATH = _resource_path("ornek_ders_notu.pdf")
+APP_ICON_PATH = _resource_path("app_icon.ico")
 
 # Modern Slate Dark renk paleti
 COLORS = {
@@ -238,6 +254,11 @@ class DersNotuDesktopApp:
         self.root.geometry("1260x820")
         self.root.minsize(1020, 680)
         self.root.configure(bg=COLORS["bg"])
+        if os.path.exists(APP_ICON_PATH):
+            try:
+                self.root.iconbitmap(APP_ICON_PATH)
+            except tk.TclError:
+                pass
 
         self.selected_files: List[str] = []
         self.history: List[Tuple[str, UIAnswer]] = []
