@@ -69,6 +69,32 @@ class TestNotAsistaniCore(unittest.TestCase):
         highlighted = highlight_answer_markdown(res)
         self.assertEqual(highlighted, "Transformer mimarisi **`2017`** yılında tanıtılmıştır.")
 
+    def test_parse_gradio_markdown_found_and_not_found(self):
+        from desktop_app import parse_gradio_markdown
+
+        ans_md = (
+            "### Cevap\n**35 GB**\n\n"
+            "- **Model Güven Skoru:** %61.9\n"
+            "- **Kaynak:** `ornek_ders_notu.pdf` — **Sayfa 3**"
+        )
+        src_md = (
+            "### Kaynak Paragraf (`ornek_ders_notu.pdf`, Sayfa 3)\n\n"
+            "BERTurk modeli, **`35 GB`** boyutundaki Türkçe derlem üzerinde eğitilmiştir."
+        )
+        parsed = parse_gradio_markdown(ans_md, src_md)
+        self.assertTrue(parsed.found)
+        self.assertEqual(parsed.answer, "35 GB")
+        self.assertAlmostEqual(parsed.confidence_pct, 61.9)
+        self.assertEqual(parsed.source_label, "ornek_ders_notu.pdf — Sayfa 3")
+        self.assertIsNotNone(parsed.highlight_span)
+        s, e = parsed.highlight_span
+        self.assertEqual(parsed.context_text[s:e], "35 GB")
+
+        not_found = parse_gradio_markdown(
+            "Ders notlarında bu soruya yeterince güvenilir bir cevap bulunamadı.", ""
+        )
+        self.assertFalse(not_found.found)
+
 
 if __name__ == "__main__":
     unittest.main()

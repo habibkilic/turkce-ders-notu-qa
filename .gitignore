@@ -20,6 +20,11 @@ exp_*/
 *.pt
 *.ckpt
 
+# PyInstaller
+build/
+dist/
+*.spec
+
 # İşletim sistemi
 .DS_Store
 Thumbs.db

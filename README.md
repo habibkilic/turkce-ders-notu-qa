@@ -43,6 +43,9 @@
 | `01_colab_egitim_ve_demo.ipynb` | Google Colab'da tüm eğitim, değerlendirme, grafik ve canlı Gradio demo adımlarını içeren ana notebook |
 | `02_colab_model_karsilastirma.ipynb` | Ek akademik deney: BERTurk vs XLM-RoBERTa karşılaştırma tablosu ve grafiği üreten Colab notebook |
 | `not_asistani.py` | PDF/TXT okuma, parçalama, semantik arama ve QA tahmin çekirdek modülü |
+| `desktop_app.py` | Modern koyu temalı Windows masaüstü uygulaması (Colab Online + Yerel Offline çift mod) |
+| `baslat_masaustu.bat` | Masaüstü uygulamasını Windows'ta çift tıklayarak açan başlatıcı |
+| `exe_olustur.bat` | PyInstaller ile bağımsız `TurkceDersNotuAsistani.exe` oluşturma betiği |
 | `app.py` | Eğitilmiş modeli yerel bilgisayarda çalıştırmak için Gradio web uygulaması |
 | `ornek_ders_notu.pdf` | Canlı demo ve test için 3 sayfalık Türkçe örnek PDF ders notu |
 | `ornek_ders_notu.txt` | Düz metin formatında örnek Türkçe ders notu |
@@ -65,7 +68,21 @@
 
 ---
 
-## Yerel Bilgisayarda Çalıştırma (İsteğe Bağlı)
+## Masaüstü Uygulaması (Windows)
+
+Doğrudan masaüstü penceresi olarak kullanmak için `baslat_masaustu.bat` dosyasına çift tıklayın veya terminalden çalıştırın:
+
+```bash
+python desktop_app.py
+```
+
+* **Colab Canlı Sunucu (Online) Modu:** Bilgisayarınızda PyTorch/GPU kurulu olmasa bile Google Colab'daki Gradio linkinizi yapıştırarak eğittiğiniz BERTurk modelini doğrudan masaüstü uygulamasından kullanabilirsiniz.
+* **Yerel Model (Offline) Modu:** Colab'dan indirdiğiniz `egitilmis_turkce_qa_model.zip` arşivini bu klasöre `egitilmis_turkce_qa_model/` adıyla çıkarıp `pip install -r requirements.txt` kurduğunuzda tamamen internetsiz çalışır.
+* **Tek Dosya `.exe` Oluşturma:** `exe_olustur.bat` dosyasını çalıştırarak `dist/TurkceDersNotuAsistani.exe` üretebilirsiniz.
+
+---
+
+## Yerel Web Arayüzü (İsteğe Bağlı)
 
 Colab'dan indirdiğiniz `egitilmis_turkce_qa_model.zip` dosyasını bu klasöre `egitilmis_turkce_qa_model/` adıyla çıkardıktan sonra:
 
