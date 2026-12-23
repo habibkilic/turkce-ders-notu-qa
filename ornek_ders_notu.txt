@@ -1,0 +1,21 @@
+MAKİNE ÖĞRENMESİ VE YAPAY ZEKA DERS NOTLARI
+
+1. Yapay Zeka, Makine Öğrenmesi ve Derin Öğrenme İlişkisi
+Yapay zeka (YZ), insan zekasını gerektiren görevleri bilgisayarların yerine getirebilmesini amaçlayan en geniş araştırma alanıdır. Makine öğrenmesi (MÖ), yapay zekanın bir alt dalıdır ve açıkça kural yazılmadan verilerden örüntü öğrenen algoritmaları inceler. Derin öğrenme ise çok katmanlı yapay sinir ağlarını kullanan ve özellikle görüntü, ses ve doğal dil işleme gibi karmaşık verilerde yüksek başarı sağlayan makine öğrenmesi alt dalıdır.
+
+2. Öğrenme Türleri
+Makine öğrenmesi temel olarak üç ana kategoriye ayrılır:
+- Denetimli Öğrenme (Supervised Learning): Model, etiketli verilerle (girdi ve doğru çıktı çiftleriyle) eğitilir. Sınıflandırma (örneğin spam e-posta tespiti) ve regresyon (örneğin ev fiyatı tahmini) denetimli öğrenme problemleridir.
+- Denetimsiz Öğrenme (Unsupervised Learning): Etiketsiz verilerdeki gizli yapıları ve kümeleri bulmayı amaçlar. K-Means kümeleme ve Temel Bileşen Analizi (PCA) yaygın örneklerdir.
+- Pekiştirmeli Öğrenme (Reinforcement Learning): Bir ajan, çevreyle etkileşime girerek ödül ve ceza sinyallerine göre en iyi stratejiyi (politikayı) öğrenir. Oyun oynayan yapay zeka sistemleri ve robotik kontrol bu alana girer.
+
+3. Aşırı Öğrenme (Overfitting) ve Düzenlileştirme
+Aşırı öğrenme (overfitting), bir modelin eğitim verisindeki gürültüyü bile ezberlemesi sonucunda eğitim setinde çok yüksek başarı gösterirken daha önce görmediği test verilerinde başarısız olması durumudur. Aşırı öğrenmeyi önlemek için daha fazla veri toplamak, Dropout kullanmak, erken durdurma (Early Stopping) uygulamak ve L1/L2 düzenlileştirme (regularization) yöntemlerinden yararlanmak gerekir. Eksik öğrenme (underfitting) ise modelin yeterince karmaşık olmaması sebebiyle eğitim verisindeki temel örüntüleri dahi öğrenememesi durumudur.
+
+4. Transformer Mimarisi ve BERT
+2017 yılında Google araştırmacıları tarafından yayımlanan "Attention Is All You Need" makalesiyle tanıtılan Transformer mimarisi, tekrarlayan sinir ağlarının (RNN) sıralı işleme kısıtını öz-dikkat (self-attention) mekanizması ile ortadan kaldırmıştır. BERT (Bidirectional Encoder Representations from Transformers), metni hem soldan sağa hem sağdan sola çift yönlü olarak bağlam içinde anlayan bir kodlayıcı (encoder) modelidir. BERT ön eğitim aşamasında Maskeli Dil Modellemesi (MLM) ve Sonraki Cümle Tahmini (NSP) görevleriyle eğitilir. Türkçe doğal dil işleme çalışmalarında yaygın olarak kullanılan BERTurk modeli, 35 GB boyutundaki Türkçe metin derlemi üzerinde eğitilmiştir.
+
+5. Soru-Cevap (Question Answering) Sistemleri ve Değerlendirme Metrikleri
+Çıkarımsal Soru-Cevap (Extractive Question Answering) sistemleri, verilen bir bağlam metni içindeki cevabın başlangıç ve bitiş konumlarını tahmin eder. Bu sistemlerin başarısını ölçmek için genellikle iki temel metrik kullanılır:
+- Exact Match (EM): Modelin ürettiği cevabın gerçek cevapla birebir aynı olduğu örneklerin yüzdesidir.
+- F1 Skoru: Tahmin edilen cevap ile gerçek cevap arasındaki kelime örtüşmesine dayalı olarak kesinlik (precision) ve duyarlılık (recall) değerlerinin harmonik ortalamasıdır.

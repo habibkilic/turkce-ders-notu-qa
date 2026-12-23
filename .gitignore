@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Jupyter / Colab
+.ipynb_checkpoints/
+
+# Büyük model ağırlıkları ve arşivler (GitHub 100 MB sınırı)
+egitilmis_turkce_qa_model/
+berturk_qa_checkpoints/
+exp_*/
+*.zip
+*.safetensors
+*.bin
+*.pt
+*.ckpt
+
+# İşletim sistemi
+.DS_Store
+Thumbs.db

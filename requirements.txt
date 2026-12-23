@@ -1,0 +1,10 @@
+torch>=2.1.0
+transformers>=4.46.0
+datasets>=2.20.0
+accelerate>=0.34.0
+sentence-transformers>=3.0.0
+pypdf>=4.2.0
+faiss-cpu>=1.8.0
+gradio>=4.40.0
+matplotlib>=3.8.0
+numpy>=1.26.0
