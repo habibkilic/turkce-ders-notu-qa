@@ -94,6 +94,7 @@ class UIAnswer:
     context_text: str
     highlight_span: Optional[Tuple[int, int]] = None
     raw_message: str = ""
+    extra_notes: str = ""
 
 
 class GradioRemoteClient:
@@ -278,7 +279,7 @@ class DersNotuDesktopApp:
         self.mode_var = tk.StringVar(value=default_mode)
         self.remote_url_var = tk.StringVar(value=DEFAULT_GRADIO_URL)
         self.local_path_var = tk.StringVar(value=DEFAULT_LOCAL_MODEL)
-        self.top_k_var = tk.IntVar(value=4)
+        self.top_k_var = tk.IntVar(value=6)
         self.min_conf_var = tk.DoubleVar(value=0.04)
 
         self._configure_styles()
@@ -625,7 +626,7 @@ class DersNotuDesktopApp:
         tk.Scale(
             param_row,
             from_=1,
-            to=8,
+            to=12,
             orient=tk.HORIZONTAL,
             variable=self.top_k_var,
             bg=COLORS["card"],
@@ -895,7 +896,14 @@ class DersNotuDesktopApp:
                 else:
                     asistan = self._ensure_local_asistan()
                     count = asistan.index_files(files_copy, raw_text=raw_text)
-                    clean_msg = f"Yerel indeks hazır! Toplam {count} metin parçası işlendi."
+                    st = getattr(asistan, "last_index_stats", {}) or {}
+                    details = [f"Yerel indeks hazır! Toplam {count} metin parçası işlendi."]
+                    if st.get("total_pdf_pages", 0) > 0:
+                        details.append(
+                            f"({st['total_pdf_pages']} PDF sayfası: {st['text_pages']} metinli, "
+                            f"{st['image_or_empty_pages']} görsel/boş, {st['skipped_cover_pages']} kapak filtrelendi)"
+                        )
+                    clean_msg = " ".join(details)
 
                 self.root.after(
                     0,
@@ -940,17 +948,39 @@ class DersNotuDesktopApp:
                     ui_ans = client.ask(question, top_k=top_k, min_conf=min_conf)
                 else:
                     asistan = self._ensure_local_asistan()
-                    best, _ = asistan.ask(question, top_k=top_k, min_confidence=min_conf)
+                    best, cands = asistan.ask(question, top_k=top_k, min_confidence=min_conf)
                     if best is None:
+                        extra_lines = []
+                        if cands:
+                            extra_lines.append("En yakın bulunan ilgili sayfalar:")
+                            for idx, c in enumerate(cands[:3], start=1):
+                                extra_lines.append(
+                                    f"  {idx}) {c.source_name} — Sayfa {c.page_number} "
+                                    f"(Benzerlik: %{max(0.0, c.retrieval_score)*100:.0f})"
+                                )
                         ui_ans = UIAnswer(
                             found=False,
                             answer="",
                             confidence_pct=0.0,
-                            source_label="Kaynak eşleşmedi",
-                            context_text="",
-                            raw_message="Ders notlarında bu soruya yeterince güvenilir bir cevap bulunamadı.",
+                            source_label=(
+                                f"{cands[0].source_name} — Sayfa {cands[0].page_number}"
+                                if cands
+                                else "Kaynak eşleşmedi"
+                            ),
+                            context_text=cands[0].context if cands else "",
+                            raw_message=(
+                                "Bu sorunun doğrudan cevabı yüklenen notlarda bulunamadı "
+                                "(en yakın ilgili sayfa aşağıda gösteriliyor)."
+                            ),
+                            extra_notes="\n".join(extra_lines),
                         )
                     else:
+                        alt_lines = []
+                        for idx, c in enumerate(cands[1:3], start=2):
+                            alt_lines.append(
+                                f"{idx}. {c.answer}  (Güven: %{c.qa_score*100:.1f} | "
+                                f"{c.source_name} — Sayfa {c.page_number})"
+                            )
                         ui_ans = UIAnswer(
                             found=True,
                             answer=best.answer,
@@ -958,6 +988,7 @@ class DersNotuDesktopApp:
                             source_label=f"{best.source_name} — Sayfa {best.page_number}",
                             context_text=best.context,
                             highlight_span=(best.start_char, best.end_char),
+                            extra_notes="\n".join(alt_lines),
                         )
 
                 self.root.after(0, lambda q=question, a=ui_ans: self._display_answer(q, a, save_history=True))
@@ -1004,8 +1035,13 @@ class DersNotuDesktopApp:
                 if 0 <= s < e <= len(ui_ans.context_text):
                     self.source_text.tag_add("highlight", f"1.0+{s}c", f"1.0+{e}c")
                     self.source_text.see(f"1.0+{s}c")
+            if ui_ans.extra_notes:
+                self.source_text.insert(
+                    tk.END,
+                    f"\n\n{'─' * 52}\nDiğer İlgili Sonuçlar:\n{ui_ans.extra_notes}",
+                )
         else:
-            self.source_text.insert("1.0", "Görüntülenecek kaynak paragraf yok.")
+            self.source_text.insert("1.0", ui_ans.extra_notes or "Görüntülenecek kaynak paragraf yok.")
         self.source_text.configure(state=tk.DISABLED)
 
         if save_history:

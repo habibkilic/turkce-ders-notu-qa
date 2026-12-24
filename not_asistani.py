@@ -76,6 +76,63 @@ class QAResult:
     end_char: int
 
 
+TR_STOPWORDS = {
+    "ve", "veya", "ile", "bir", "bu", "şu", "o", "de", "da", "mi", "mı", "mu", "mü",
+    "ne", "nedir", "neler", "nelerdir", "nasıl", "niçin", "neden", "kim", "kimdir",
+    "hangi", "kaç", "nerede", "nereden", "nereye", "için", "gibi", "kadar", "olan",
+    "olarak", "ise", "işe", "yarar", "denir", "dir", "dır", "dur", "dür", "tir", "tır",
+    "tur", "tür", "en", "çok", "daha", "her", "tüm", "bütün", "ya", "hem", "ama", "fakat",
+    "ancak", "göre", "karşı", "üzerinde", "içinde", "arasında", "hakkında",
+}
+
+
+def _tr_lower(text: str) -> str:
+    return text.replace("İ", "i").replace("I", "ı").lower()
+
+
+def _content_tokens(text: str) -> set[str]:
+    words = re.findall(r"[0-9a-zçğıöşü]+", _tr_lower(text))
+    return {w for w in words if len(w) >= 2 and w not in TR_STOPWORDS}
+
+
+def is_low_info_or_cover_page(text: str) -> bool:
+    """
+    Sadece kapak bilgisi (fakülte/bölüm/dönem/öğretim üyesi) veya
+    tek satırlık başlık içeren slaytları tespit eder.
+    """
+    words = text.split()
+    if len(words) < 12:
+        return True
+
+    lower = _tr_lower(text)
+    cover_markers = ["fakülte", "bölüm", "dönem", "öğretim üyesi", "üniversitesi", "ders:"]
+    marker_hits = sum(1 for m in cover_markers if m in lower)
+    if marker_hits >= 3 and len(words) < 45:
+        return True
+    return False
+
+
+def is_echo_answer(question: str, answer: str) -> bool:
+    """
+    Cevap yalnızca sorunun kendi kelimelerinin bir tekrarıysa True döner.
+    Örn: Soru='bilgisayar mimarisi nedir?' -> Cevap='Bilgisayar Mimarisi'
+    """
+    q_tokens = _content_tokens(question)
+    a_tokens = _content_tokens(answer)
+    if not a_tokens:
+        return True
+    if a_tokens.issubset(q_tokens):
+        return True
+    # Kök/ek farklılıklarına karşı prefix kontrolü (örn: mimarisi / mimari)
+    matched = 0
+    for aw in a_tokens:
+        if any(aw.startswith(qw[:5]) or qw.startswith(aw[:5]) for qw in q_tokens if len(qw) >= 4 and len(aw) >= 4):
+            matched += 1
+        elif aw in q_tokens:
+            matched += 1
+    return matched == len(a_tokens) and len(a_tokens) <= 3
+
+
 def clean_text(text: str) -> str:
     """PDF/metin içindeki gizli karakterleri, fazla boşlukları ve kırık satırları temizler."""
     text = (
@@ -211,8 +268,9 @@ class DersNotuAsistani:
         self.chunks: List[TextChunk] = []
         self.embeddings: Optional[np.ndarray] = None
         self.faiss_index = None
+        self.last_index_stats: dict = {}
 
-    def _predict_qa(self, question: str, context: str, max_answer_len: int = 40) -> dict:
+    def _predict_qa(self, question: str, context: str, max_answer_len: int = 45) -> dict:
         """transformers v4 ve v5 uyumlu doğrudan extractive QA çıkarımı."""
         import numpy as np
         import torch
@@ -274,15 +332,41 @@ class DersNotuAsistani:
         Toplam oluşturulan parça (chunk) sayısını döndürür.
         """
         all_chunks: List[TextChunk] = []
+        fallback_chunks: List[TextChunk] = []
+        total_pdf_pages = 0
+        text_pages = 0
+        skipped_cover_pages = 0
 
         for path in file_paths:
             if not path or not os.path.exists(path):
                 continue
             source_name = os.path.basename(path)
+            if os.path.splitext(path)[1].lower() == ".pdf":
+                try:
+                    total_pdf_pages += len(PdfReader(path).pages)
+                except Exception:
+                    pass
             pages = extract_pages_from_file(path)
+            text_pages += len(pages)
+
+            useful_pages = []
+            for pnum, ptext in pages:
+                if is_low_info_or_cover_page(ptext):
+                    skipped_cover_pages += 1
+                    fallback_chunks.extend(
+                        chunk_pages(
+                            pages=[(pnum, ptext)],
+                            source_name=source_name,
+                            chunk_size_words=chunk_size_words,
+                            overlap_words=overlap_words,
+                        )
+                    )
+                else:
+                    useful_pages.append((pnum, ptext))
+
             all_chunks.extend(
                 chunk_pages(
-                    pages=pages,
+                    pages=useful_pages,
                     source_name=source_name,
                     chunk_size_words=chunk_size_words,
                     overlap_words=overlap_words,
@@ -300,8 +384,20 @@ class DersNotuAsistani:
                 )
             )
 
+        # Eğer belgedeki tüm sayfalar çok kısa çıktıysa tamamen boş kalmaması için fallback kullan
+        if not all_chunks and fallback_chunks:
+            all_chunks = fallback_chunks
+
         if not all_chunks:
             raise ValueError("İndekslenecek geçerli bir metin bulunamadı.")
+
+        self.last_index_stats = {
+            "total_pdf_pages": total_pdf_pages,
+            "text_pages": text_pages,
+            "image_or_empty_pages": max(0, total_pdf_pages - text_pages),
+            "skipped_cover_pages": skipped_cover_pages,
+            "chunk_count": len(all_chunks),
+        }
 
         for i, chunk in enumerate(all_chunks):
             chunk.chunk_id = i
@@ -327,12 +423,18 @@ class DersNotuAsistani:
 
         return len(self.chunks)
 
-    def retrieve(self, question: str, top_k: int = 4) -> List[Tuple[TextChunk, float]]:
-        """Soruya anlamsal olarak en yakın top_k metin parçasını döndürür."""
+    def retrieve(self, question: str, top_k: int = 6) -> List[Tuple[TextChunk, float]]:
+        """
+        Hibrit arama: Çok dilli semantik benzerlik (0.78) + içerik kelime örtüşmesi (0.22).
+        Büyük slayt PDF'lerinde hem anlam hem teknik terim eşleşmesini güçlendirir.
+        """
         if not self.chunks or self.embeddings is None:
             raise RuntimeError("Önce en az bir ders notu yükleyip indekslemelisiniz.")
 
+        import numpy as np
+
         k = min(top_k, len(self.chunks))
+        pool_k = min(max(k * 3, 12), len(self.chunks))
         q_emb = self.embedder.encode(
             [question],
             convert_to_numpy=True,
@@ -341,31 +443,52 @@ class DersNotuAsistani:
         ).astype("float32")
 
         if self.faiss_index is not None:
-            scores, indices = self.faiss_index.search(q_emb, k)
-            return [
+            scores, indices = self.faiss_index.search(q_emb, pool_k)
+            pool = [
                 (self.chunks[int(idx)], float(score))
                 for idx, score in zip(indices[0], scores[0])
                 if idx >= 0
             ]
+        else:
+            sims = np.dot(self.embeddings, q_emb[0])
+            top_indices = np.argsort(sims)[::-1][:pool_k]
+            pool = [(self.chunks[int(idx)], float(sims[int(idx)])) for idx in top_indices]
 
-        # FAISS kurulu değilse NumPy ile kosinüs benzerliği (normalize vektörlerde iç çarpım)
-        import numpy as np
+        q_tokens = _content_tokens(question)
+        reranked: List[Tuple[TextChunk, float]] = []
+        for chunk, sem_score in pool:
+            if q_tokens:
+                c_tokens = _content_tokens(chunk.text)
+                overlap = 0
+                for qt in q_tokens:
+                    if qt in c_tokens or (
+                        len(qt) >= 5 and any(ct.startswith(qt[:5]) for ct in c_tokens)
+                    ):
+                        overlap += 1
+                lex_score = overlap / len(q_tokens)
+            else:
+                lex_score = 0.0
 
-        sims = np.dot(self.embeddings, q_emb[0])
-        top_indices = np.argsort(sims)[::-1][:k]
-        return [(self.chunks[int(idx)], float(sims[int(idx)])) for idx in top_indices]
+            hybrid = 0.78 * max(0.0, sem_score) + 0.22 * lex_score
+            # Çok kısa parçaları (<25 kelime) hafifçe geriye at
+            if len(chunk.text.split()) < 25:
+                hybrid *= 0.85
+            reranked.append((chunk, float(hybrid)))
+
+        reranked.sort(key=lambda x: x[1], reverse=True)
+        return reranked[:k]
 
     def ask(
         self,
         question: str,
-        top_k: int = 4,
-        min_confidence: float = 0.08,
+        top_k: int = 6,
+        min_confidence: float = 0.04,
     ) -> Tuple[Optional[QAResult], List[QAResult]]:
         """
         Soruyu yanıtlar:
-        1) En alakalı top_k parçayı bulur.
+        1) Hibrit arama ile en alakalı top_k parçayı bulur.
         2) Her parçayı eğitilmiş QA modeline vererek aday cevapları çıkarır.
-        3) En yüksek skorlu cevabı ve tüm adayları döndürür.
+        3) Soruyu tekrar eden (echo) adayları cezalandırıp en iyi cevabı döndürür.
         """
         question = question.strip()
         if not question:
@@ -375,7 +498,7 @@ class DersNotuAsistani:
         candidates: List[QAResult] = []
 
         for chunk, retr_score in retrieved:
-            pred = self._predict_qa(question=question, context=chunk.text, max_answer_len=40)
+            pred = self._predict_qa(question=question, context=chunk.text, max_answer_len=45)
             answer_text = str(pred.get("answer", "")).strip()
             qa_score = float(pred.get("score", 0.0))
             start_char = int(pred.get("start", 0))
@@ -384,9 +507,13 @@ class DersNotuAsistani:
             if not answer_text:
                 continue
 
+            # Sorudaki kelimelerin aynısını tekrar eden cevapları (echo) sertçe cezalandır
+            if is_echo_answer(question, answer_text):
+                qa_score *= 0.10
+
             # QA model güvenini baskın tutarken retrieval skorunu da dengeleyici olarak ekle
             clamped_retr = max(0.0, min(1.0, retr_score))
-            combined = 0.75 * qa_score + 0.25 * clamped_retr
+            combined = 0.72 * qa_score + 0.28 * clamped_retr
 
             candidates.append(
                 QAResult(

@@ -95,6 +95,32 @@ class TestNotAsistaniCore(unittest.TestCase):
         )
         self.assertFalse(not_found.found)
 
+    def test_cover_page_filter_and_echo_answer_detection(self):
+        from not_asistani import is_echo_answer, is_low_info_or_cover_page
+
+        cover = (
+            "Fakülte: Mühendislik ve Doğa Bilimleri Fakültesi Bölüm: Bilgisayar Mühendisliği "
+            "Ders: Bilgisayar Mimarisi Dönem: 2025 - 2026 (Güz) Öğretim üyesi: Dr. Öğr. Üyesi "
+            "İskenderun Teknik Üniversitesi 7. part"
+        )
+        self.assertTrue(is_low_info_or_cover_page(cover))
+        self.assertTrue(is_low_info_or_cover_page("BELLEK"))
+
+        real_slide = (
+            "Adres yolu (address bus) belleğin hangi kutusuna ulaşacağımızı belirler. "
+            "Belleğe bir verinin yazılması, adres yolundan verilen adrese veri yolundan "
+            "gelen verinin yerleştirilmesi demektir. Adres yolu tek yönlüdür."
+        )
+        self.assertFalse(is_low_info_or_cover_page(real_slide))
+
+        self.assertTrue(is_echo_answer("bilgisayar mimarisi nedir ne işe yarar", "Bilgisayar Mimarisi"))
+        self.assertFalse(
+            is_echo_answer(
+                "Adres yolu ne işe yarar?",
+                "belleğin hangi kutusuna ulaşacağımızı belirler",
+            )
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
