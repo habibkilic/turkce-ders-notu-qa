@@ -12,6 +12,7 @@ env/
 
 # Büyük model ağırlıkları ve arşivler (GitHub 100 MB sınırı)
 egitilmis_turkce_qa_model/
+yerel_embedding_model/
 berturk_qa_checkpoints/
 exp_*/
 *.zip

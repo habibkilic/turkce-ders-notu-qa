@@ -21,12 +21,19 @@ import re
 import sys
 import threading
 import tkinter as tk
+import traceback
 import urllib.error
 import urllib.request
 import uuid
 from dataclasses import dataclass
 from tkinter import filedialog, messagebox, ttk
 from typing import List, Optional, Tuple
+
+# PyInstaller --windowed modunda sys.stdout/stderr None olur; tqdm/transformers icin guvenli yonlendirme
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
 from not_asistani import extract_pages_from_file
 
@@ -48,7 +55,7 @@ def _resource_path(filename: str) -> str:
 
 APP_TITLE = "Türkçe Ders Notu Soru-Cevap Asistanı — BERTurk QA"
 DEFAULT_GRADIO_URL = os.environ.get(
-    "QA_GRADIO_URL", "https://b1c92a3fc8ecb6f98a.gradio.live"
+    "QA_GRADIO_URL", "https://6d09871f9bc05d23f8.gradio.live"
 )
 DEFAULT_LOCAL_MODEL = os.environ.get(
     "QA_MODEL_PATH",
@@ -1025,6 +1032,33 @@ class DersNotuDesktopApp:
 
 
 def main() -> None:
+    if "--selftest-offline" in sys.argv:
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        os.environ["TRANSFORMERS_OFFLINE"] = "1"
+        out_path = os.path.join(_app_dir(), "offline_selftest_sonuc.txt")
+        try:
+            from not_asistani import DersNotuAsistani
+
+            asistan = DersNotuAsistani(DEFAULT_LOCAL_MODEL)
+            chunks = asistan.index_files([SAMPLE_PDF_PATH])
+            best, _ = asistan.ask(
+                "BERTurk modeli ne kadar büyüklükte bir derlem üzerinde eğitilmiştir?",
+                min_confidence=0.04,
+            )
+            with open(out_path, "w", encoding="utf-8") as f:
+                f.write(
+                    f"OK | chunks={chunks} | answer={best.answer if best else 'NONE'} | "
+                    f"score={best.qa_score if best else 0:.4f} | page={best.page_number if best else 0}\n"
+                )
+        except Exception:
+            with open(out_path, "w", encoding="utf-8") as f:
+                f.write("ERROR:\n" + traceback.format_exc())
+        return
+
+    if os.path.isdir(DEFAULT_LOCAL_MODEL):
+        os.environ.setdefault("HF_HUB_OFFLINE", "1")
+        os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
     root = tk.Tk()
     DersNotuDesktopApp(root)
     root.mainloop()

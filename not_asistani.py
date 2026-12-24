@@ -30,6 +30,27 @@ except ImportError:
 DEFAULT_EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
 
+def resolve_default_embedding_model() -> str:
+    """Yerel `yerel_embedding_model` klasörü mevcutsa %100 offline olarak onu kullanır."""
+    import sys
+
+    candidates = []
+    if getattr(sys, "frozen", False):
+        candidates.append(
+            os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "yerel_embedding_model")
+        )
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(os.path.join(meipass, "yerel_embedding_model"))
+    candidates.append(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "yerel_embedding_model")
+    )
+    for path in candidates:
+        if os.path.isdir(path):
+            return path
+    return DEFAULT_EMBEDDING_MODEL
+
+
 @dataclass
 class TextChunk:
     """Ders notundan çıkarılan bir metin parçasını temsil eder."""
@@ -155,26 +176,37 @@ class DersNotuAsistani:
     def __init__(
         self,
         qa_model_path: str,
-        embedding_model_name: str = DEFAULT_EMBEDDING_MODEL,
+        embedding_model_name: Optional[str] = None,
         device: Optional[int] = None,
     ) -> None:
         import torch
         from sentence_transformers import SentenceTransformer
         from transformers import AutoModelForQuestionAnswering, AutoTokenizer
 
+        if embedding_model_name is None:
+            embedding_model_name = resolve_default_embedding_model()
+
         if device is None:
             self.device = 0 if torch.cuda.is_available() else -1
         else:
             self.device = device
 
+        qa_local_only = os.path.isdir(qa_model_path)
+        emb_local_only = os.path.isdir(embedding_model_name)
+
         self.torch_device = torch.device("cuda" if self.device >= 0 and torch.cuda.is_available() else "cpu")
         self.qa_model_path = qa_model_path
-        self.tokenizer = AutoTokenizer.from_pretrained(qa_model_path)
-        self.qa_model = AutoModelForQuestionAnswering.from_pretrained(qa_model_path).to(self.torch_device)
+        self.embedding_model_name = embedding_model_name
+        self.tokenizer = AutoTokenizer.from_pretrained(qa_model_path, local_files_only=qa_local_only)
+        self.qa_model = AutoModelForQuestionAnswering.from_pretrained(
+            qa_model_path, local_files_only=qa_local_only
+        ).to(self.torch_device)
         self.qa_model.eval()
 
         emb_device = "cuda" if self.device >= 0 and torch.cuda.is_available() else "cpu"
-        self.embedder = SentenceTransformer(embedding_model_name, device=emb_device)
+        self.embedder = SentenceTransformer(
+            embedding_model_name, device=emb_device, local_files_only=emb_local_only
+        )
 
         self.chunks: List[TextChunk] = []
         self.embeddings: Optional[np.ndarray] = None
